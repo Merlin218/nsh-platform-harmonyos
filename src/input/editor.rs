@@ -43,7 +43,6 @@ impl Input {
     pub(crate) fn test_text(&self) -> String {
         self.state.borrow().text.clone()
     }
-    #[cfg(feature = "dev")]
     pub(crate) fn is_focused(&self) -> bool {
         self.state.borrow().is_focused()
     }
@@ -382,6 +381,7 @@ impl Input {
                 }
                 owner.clear_text_selection()?;
                 owner.emit(EventKind::Focus, EventPayload::None);
+                avoid_keyboard(&owner);
             }
             "blur" => {
                 let had_composing = if let Some(route) = owner.dispatcher.upgrade() {
@@ -405,6 +405,7 @@ impl Input {
                 }
                 if self.state.borrow_mut().focus(false) {
                     owner.emit(EventKind::Blur, EventPayload::None);
+                    avoid_keyboard(&owner);
                 }
             }
             "submit" => {
@@ -1034,4 +1035,12 @@ fn editor_font_family(family: Option<nsh_core::FontFamily>) -> Option<String> {
     let family = family?.name();
     let list = crate::text::fonts::families(&family);
     (!list.is_empty()).then(|| list.join(","))
+}
+
+/// Focus moved: once what the app does about it is applied, the focused
+/// input is kept clear of the keyboard ([`crate::render::mount::Mounter::avoid_keyboard`]).
+fn avoid_keyboard(owner: &Node) {
+    if let Some(route) = owner.dispatcher.upgrade() {
+        route.send(crate::app::runtime::Message::AvoidKeyboard);
+    }
 }

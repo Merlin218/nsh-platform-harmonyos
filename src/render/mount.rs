@@ -1,6 +1,7 @@
 //! Applies each engine commit on the ArkUI thread. Deleted boxes stay alive
 //! until a native frame and a subsequent event-loop turn have completed.
 
+mod keyboard;
 #[cfg(feature = "dev")]
 mod testing;
 
@@ -244,6 +245,8 @@ pub(crate) struct Mounter {
     desktop: crate::services::desktop::DesktopState,
     offscreen_renders: crate::render::canvas_render::OffscreenRenders,
     surface_size: std::cell::Cell<Size>,
+    /// The container moved up over the keyboard, and by how much ([`Mounter::avoid_keyboard`]).
+    keyboard_pan: std::cell::Cell<Option<(NodeId, f32)>>,
 }
 
 impl std::ops::Deref for Mounter {
@@ -2260,6 +2263,7 @@ impl Mounter {
             desktop: Default::default(),
             offscreen_renders: Default::default(),
             surface_size: std::cell::Cell::new(size),
+            keyboard_pan: std::cell::Cell::new(None),
             context,
             mount,
             nodes: BTreeMap::from([(nsh_core::ROOT_ID, root)]),

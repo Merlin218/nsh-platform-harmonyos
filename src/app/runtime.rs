@@ -111,6 +111,8 @@ pub(crate) enum Message {
     /// Native controls changed Back priority outside an engine commit.
     UpdateBack,
     DismissKeyboard,
+    /// Reveal the focused input above the keyboard, after the app laid out for it.
+    AvoidKeyboard,
     ReconcileNavigation,
     FlushScrollLayout(nsh_core::NodeId),
     InputPaste {
@@ -549,6 +551,11 @@ impl State {
             Message::DismissKeyboard => {
                 self.mounter.as_ref().unwrap().dismiss_keyboard()?;
             }
+            Message::AvoidKeyboard => {
+                if let Some(mounter) = &self.mounter {
+                    mounter.avoid_keyboard(self.environment.keyboard_height.0)?;
+                }
+            }
             Message::FlushScrollLayout(id) => {
                 self.mounter.as_ref().unwrap().flush_scroll_layout(id)?
             }
@@ -901,7 +908,18 @@ impl State {
             engine.control().set_environment(effective);
         }
         let lifecycle_changed = self.environment.lifecycle != environment.lifecycle;
+        let keyboard_changed = self.environment.keyboard_height != environment.keyboard_height;
         self.environment = environment;
+        if keyboard_changed && let Some(engine) = &self.engine {
+            // Once the engine handled the change and the batch the app
+            // answered with (if any) is applied: batches come first.
+            let dispatcher = self.dispatcher.clone();
+            engine.control().flush(move |_| {
+                if let Some(dispatcher) = dispatcher.upgrade() {
+                    dispatcher.send(Message::AvoidKeyboard);
+                }
+            });
+        }
         let mut updated = Ok(());
         if let Some(mounter) = &self.mounter {
             if idiom_changed {
