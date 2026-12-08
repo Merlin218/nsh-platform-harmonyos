@@ -13,6 +13,7 @@ import {
 export { SpeechReply };
 
 const STOP_TIMEOUT_MS = 3000;
+const CREATE_ENGINE_PARAMS_REJECTED = 1002200001;
 
 interface ErrorCodeCarrier {
   code?: number;
@@ -24,6 +25,18 @@ function extractErrorCode(error: Object | undefined | null): number | undefined 
   }
   const code = (error as ErrorCodeCarrier).code;
   return typeof code === "number" && Number.isFinite(code) ? code : undefined;
+}
+
+interface ErrorMessageCarrier {
+  message?: string;
+}
+
+function describeError(error: Object | undefined | null): string {
+  if (error === undefined || error === null || typeof error !== "object") {
+    return String(error);
+  }
+  const message = (error as ErrorMessageCarrier).message;
+  return `code=${extractErrorCode(error)} message=${typeof message === "string" ? message : String(error)}`;
 }
 
 function mapSpeechError(code?: number): string {
@@ -181,8 +194,11 @@ export class NativeSpeech implements SpeechDriver {
         engine = await provider.createEngine({ language: locale, online: 1 });
       } catch (error) {
         if (live()) {
-          console.warn(`NSH speech createEngine: ${String(error)}`);
-          session.end(mapSpeechError(extractErrorCode(error as Object)));
+          console.warn(`NSH speech createEngine: ${describeError(error as Object)}`);
+          const code = extractErrorCode(error as Object);
+          // The recognizer rejects CreateEngineParams it does not take with this code, and the language is the only
+          // one of them that changes from call to call (it accepts zh-CN only at the time of writing).
+          session.end(code === CREATE_ENGINE_PARAMS_REJECTED ? "language-not-supported" : mapSpeechError(code));
         }
         return;
       }
