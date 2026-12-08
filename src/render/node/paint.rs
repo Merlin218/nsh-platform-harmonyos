@@ -138,6 +138,7 @@ impl Node {
             || self.scene_root.get()
             || self.kind != ViewKind::View
             || self.shaders.contains(self.id)
+            || self.gpus.contains(self.id)
             || Self::style_has_box_paint(style)
             || style.effects.as_ref().is_some_and(|effects| {
                 !effects.background_images.is_empty() || !effects.box_shadows.is_empty()
@@ -165,6 +166,7 @@ impl Node {
             && self.component.borrow().is_none()
             && self.canvas.borrow().is_none()
             && !self.shaders.contains(self.id)
+            && !self.gpus.contains(self.id)
             && !self.navigation_capture.get()
             && !self.has_selection()
             && self.selection.range.get().is_none()

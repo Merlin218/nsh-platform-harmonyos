@@ -165,6 +165,9 @@ pub(crate) enum Message {
     Navigation(crate::render::shader::navigation::Event),
     /// The shader thread left frames (`render::shader`).
     Shader,
+    /// The GPU view render thread left frames or events (`render::gpu`).
+    #[cfg(feature = "gpu")]
+    Gpu,
     ShadersUnavailable,
     #[cfg(feature = "api-23")]
     AccessibilityEvent(nsh_core::NodeId, ohos_accessibility_binding::EventType),
@@ -482,6 +485,7 @@ impl State {
             }
             if let Some(mounter) = &self.mounter {
                 let collected = mounter.shaders.collect();
+                let _ = mounter.collect_gpus();
                 if let Some(worker) = mounter.compositor.borrow().as_ref() {
                     worker.collect();
                 }
@@ -501,6 +505,8 @@ impl State {
             Message::Scene => self.mounter.as_ref().unwrap().scene_ready()?,
             Message::Navigation(event) => self.mounter.as_ref().unwrap().navigation_event(event)?,
             Message::Shader => self.mounter.as_ref().unwrap().shaders.collect()?,
+            #[cfg(feature = "gpu")]
+            Message::Gpu => self.mounter.as_ref().unwrap().collect_gpus()?,
             Message::Arkui => self.mounter.as_ref().unwrap().flush_arkui()?,
             Message::ScrollReports => self.mounter.as_ref().unwrap().flush_scroll_reports()?,
             Message::TextSelection(id, command) => {
@@ -966,7 +972,7 @@ impl State {
             self.is_active(),
             self.engine_wanted || self.engine_in_flight > 0,
             self.native_demand,
-            self.frame_rate.has_shader_demand(),
+            self.frame_rate.has_high_refresh_demand(),
             self.frame_wanted,
         );
         self.frame_rate.set_ui_demand(schedule.rate_demand);
@@ -1724,7 +1730,8 @@ impl Runtime {
         let context = Rc::new(crate::render::mount::UiContext {
             theme: RefCell::default(),
             cursor: Default::default(),
-            shaders: crate::render::shader::Shaders::new(shader_rate),
+            shaders: crate::render::shader::Shaders::new(shader_rate.clone()),
+            gpus: crate::render::gpu::GpuViews::new(Arc::downgrade(&dispatcher), shader_rate),
             fullscreen_video: RefCell::default(),
             scroll_reports: RefCell::default(),
             scroll_watchers,

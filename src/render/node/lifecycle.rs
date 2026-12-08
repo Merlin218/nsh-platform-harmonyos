@@ -496,6 +496,7 @@ impl Node {
                 .filter(|video| !video.is_fullscreen())
                 .map(|video| video.native().clone()),
             self.shaders.native(self.id),
+            self.gpus.native(self.id),
         ];
         anchors
             .iter()
